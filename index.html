@@ -113,6 +113,8 @@
             transition: transform 0.1s;
             position: relative;
             user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
         }
         .my-messages .message { background: #007bff; color: white; }
         
@@ -171,6 +173,23 @@
             transition: transform 0.1s;
         }
         .reaction-emoji-btn:hover { transform: scale(1.25); }
+
+        /* コピー通知トースト */
+        #copy-toast {
+            display: none;
+            position: absolute;
+            top: 64px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(33, 37, 41, 0.9);
+            color: white;
+            padding: 6px 14px;
+            border-radius: 16px;
+            font-size: 0.8rem;
+            z-index: 1000;
+            pointer-events: none;
+            white-space: nowrap;
+        }
 
         /* 削除リンク */
         .msg-delete-link {
@@ -266,6 +285,8 @@
         <button id="clear-all-btn">全削除</button>
     </div>
 
+    <div id="copy-toast">コピーしました</div>
+
     <div id="messages"></div>
 
     <div id="global-reaction-popup" class="reaction-popup">
@@ -321,9 +342,40 @@
 
     const container = document.getElementById('messages');
     const popup = document.getElementById('global-reaction-popup');
+    const copyToast = document.getElementById('copy-toast');
+    let toastTimer = null;
 
     const scrollToBottom = () => {
         container.scrollTop = container.scrollHeight;
+    };
+
+    const showCopyToast = (label = 'コピーしました') => {
+        copyToast.textContent = label;
+        copyToast.style.display = 'block';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            copyToast.style.display = 'none';
+        }, 1200);
+    };
+
+    // コピー処理
+    const copyTextToClipboard = async (text) => {
+        if (!text) return;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const tempInput = document.createElement('textarea');
+                tempInput.value = text;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand('copy');
+                document.body.removeChild(tempInput);
+            }
+            showCopyToast('コピーしました');
+        } catch (err) {
+            console.error('コピーに失敗しました:', err);
+        }
     };
 
     // 隠しコマンド実行処理 (検索窓から呼ばれた時のみ発動)
@@ -337,7 +389,6 @@
         if (key === 'ぶぶ') { window.open("https://note.com/mild_fox1814", "_blank"); return true; }
         if (key === 'るみりこ') { window.open("https://x.com/rumiriko_4", "_blank"); return true; }
         if (key === 'すあま') { window.open("https://x.com/suama_mame", "_blank"); return true; }
-        if (key === 'ジャーナル') { window.open("https://daytrade-journal.onrender.com/", "_blank"); return true; }
         return false;
     };
 
@@ -432,6 +483,27 @@
             wrapper.className = `message-wrapper ${data.senderId === myId ? 'my-messages' : 'other-messages'}`;
             const row = document.createElement('div'); row.className = 'message-row';
             const msg = document.createElement('div'); msg.className = 'message';
+
+            let pressTimer = null;
+            let longPressed = false;
+
+            const startPress = () => {
+                longPressed = false;
+                if (data.type === 'image' || !data.text) return;
+                pressTimer = setTimeout(() => {
+                    longPressed = true;
+                    copyTextToClipboard(data.text);
+                }, 500);
+            };
+
+            const cancelPress = () => {
+                clearTimeout(pressTimer);
+            };
+
+            msg.addEventListener('pointerdown', startPress);
+            msg.addEventListener('pointerup', cancelPress);
+            msg.addEventListener('pointerleave', cancelPress);
+            msg.addEventListener('pointercancel', cancelPress);
             
             if (data.type === 'image') {
                 const img = document.createElement('img');
@@ -446,7 +518,13 @@
                 msg.textContent = data.text;
             }
 
-            msg.onclick = (e) => window.openReactionMenu(e, msgId);
+            msg.onclick = (e) => {
+                if (longPressed) {
+                    longPressed = false;
+                    return;
+                }
+                window.openReactionMenu(e, msgId);
+            };
             
             let badgeText = "";
             for (const [e, u] of Object.entries(reactions)) {
