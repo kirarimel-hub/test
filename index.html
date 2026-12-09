@@ -636,6 +636,23 @@
         handleImageUpload(e.target.files[0]);
         e.target.value = '';
     };
+
+    // 画像の貼り付け（ペースト）送信処理
+    // コピーした画像を入力欄に貼り付けると、そのまま画像として送信される
+    document.getElementById('message-input').addEventListener('paste', (e) => {
+        const items = (e.clipboardData || window.clipboardData)?.items;
+        if (!items) return;
+        for (const item of items) {
+            if (item.type && item.type.startsWith('image/')) {
+                const file = item.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    handleImageUpload(file);
+                    showCopyToast('画像を送信しました');
+                }
+            }
+        }
+    });
 </script>
 </body>
 </html>
